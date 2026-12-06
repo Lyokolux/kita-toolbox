@@ -1,4 +1,4 @@
-import { Component, signal, computed } from '@angular/core';
+import { Component, computed, effect, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { jsPDF } from 'jspdf';
 
@@ -7,10 +7,13 @@ const MATERNELLE_FONT_NAME = 'MaternelleGraphisme';
 
 type FontFile = { file: string; name: string; style: string };
 
-const BASE_FONTS: FontFile[] = [
-  { file: 'DejaVuSans.ttf', name: FONT_NAME, style: 'normal' },
-  { file: 'DejaVuSans-Bold.ttf', name: FONT_NAME, style: 'bold' },
-];
+type PreviewLine = {
+  kind: 'letter' | 'name';
+  chars: { char: string; font: string }[];
+};
+
+type GlyphMetadata = { characterToGlyph(code: number): number };
+
 const MATERNELLE_FONT: FontFile = {
   file: 'MaternelleGraphisme.ttf',
   name: MATERNELLE_FONT_NAME,
@@ -40,6 +43,38 @@ function loadFont(file: string): Promise<string> {
   return promise;
 }
 
+// The Maternelle font metadata is parsed once by a throwaway jsPDF instance so that the
+// preview can check glyph support synchronously.
+const maternelleGlyphs = signal<GlyphMetadata | undefined>(undefined);
+const maternelleGlyphCache = new Map<string, boolean>();
+let maternelleGlyphsPromise: Promise<void> | undefined;
+
+function loadMaternelleGlyphs(): Promise<void> {
+  maternelleGlyphsPromise ??= (async () => {
+    const { file, name, style } = MATERNELLE_FONT;
+    const doc = new jsPDF();
+    doc.addFileToVFS(file, await loadFont(file));
+    doc.addFont(file, name, style);
+    maternelleGlyphs.set(
+      (doc.setFont(name, style).getFont() as unknown as { metadata: GlyphMetadata }).metadata,
+    );
+  })().catch(() => {
+    maternelleGlyphsPromise = undefined;
+  });
+  return maternelleGlyphsPromise;
+}
+
+function supportsMaternelle(char: string): boolean {
+  const glyphs = maternelleGlyphs();
+  if (!glyphs) return false;
+  let supported = maternelleGlyphCache.get(char);
+  if (supported === undefined) {
+    supported = Boolean(glyphs.characterToGlyph(char.codePointAt(0)!));
+    maternelleGlyphCache.set(char, supported);
+  }
+  return supported;
+}
+
 @Component({
   imports: [FormsModule],
   selector: 'app-letter-sheet',
@@ -58,120 +93,36 @@ export class LetterSheet {
     return [...Array.from(value).filter((c) => c.trim() !== ''), value];
   });
 
-  protected async generatePdf(): Promise<void> {
-    const FONT_SIZE = 28;
-    if (this.lines().length === 0) return;
+  protected readonly previewLines = computed<PreviewLine[]>(() => {
+    const lines = this.lines();
+    return lines.map((line, index) => ({
+      kind: index === lines.length - 1 ? 'name' : 'letter',
+      chars: Array.from(line).map((char) => ({ char, font: this.fontFor(char) })),
+    }));
+  });
 
-    const fontFiles = [...BASE_FONTS];
-    if (this.useMaternelle()) fontFiles.push(MATERNELLE_FONT);
-    const fontData = await Promise.all(fontFiles.map(({ file }) => loadFont(file)));
-    const doc = new jsPDF({ unit: 'mm', format: 'a4' });
-    fontFiles.forEach(({ file, name, style }, i) => {
-      doc.addFileToVFS(file, fontData[i]);
-      doc.addFont(file, name, style);
+  constructor() {
+    effect(() => {
+      if (this.useMaternelle()) void loadMaternelleGlyphs();
     });
+  }
 
-    const maternelleGlyphs = this.useMaternelle()
-      ? (
-          doc.setFont(MATERNELLE_FONT_NAME, 'normal').getFont() as unknown as {
-            metadata: { characterToGlyph(code: number): number };
-          }
-        ).metadata
-      : undefined;
-    // Maternelle only for alphabetical letters (incl. umlauts/ß, excl. symbols like ℓ)
-    // that the font supports, otherwise the base font.
-    const isAlphabetical = (char: string) => /\p{L}/u.test(char) && !this.SYMBOLS.includes(char);
-    const fontFor = (char: string) =>
-      isAlphabetical(char) && maternelleGlyphs?.characterToGlyph(char.codePointAt(0)!)
-        ? MATERNELLE_FONT_NAME
-        : FONT_NAME;
-    // Draws `text` letter by letter, each in its own font. Returns per-letter positions.
-    const drawText = (text: string, startX: number, y: number, charSpace = 0) => {
-      let x = startX;
-      return Array.from(text).map((char) => {
-        doc.setFont(fontFor(char), 'normal');
-        const width = doc.getTextWidth(char);
-        doc.text(char, x, y);
-        const placed = { char, x, width };
-        x += width + charSpace;
-        return placed;
-      });
-    };
-    const measureText = (text: string, charSpace = 0) => {
-      const chars = Array.from(text);
-      return chars.reduce(
-        (sum, char) => {
-          doc.setFont(fontFor(char), 'normal');
-          return sum + doc.getTextWidth(char);
-        },
-        charSpace * Math.max(chars.length - 1, 0),
-      );
-    };
+  private isAlphabetical(char: string): boolean {
+    return /\p{L}/u.test(char) && !this.SYMBOLS.includes(char);
+  }
 
-    const margin = 20;
-    const lineHeight = FONT_SIZE * 0.5;
-    const pageWidth = doc.internal.pageSize.getWidth();
-    const pageHeight = doc.internal.pageSize.getHeight();
+  // Maternelle only for alphabetical letters (incl. umlauts/ß, excl. symbols like ℓ)
+  // that the font supports, otherwise the base font.
+  private fontFor(char: string): string {
+    return this.isAlphabetical(char) && supportsMaternelle(char) ? MATERNELLE_FONT_NAME : FONT_NAME;
+  }
 
-    doc.setFont(FONT_NAME, 'bold');
-    doc.setFontSize(FONT_SIZE);
-    doc.text('Schreibübung', pageWidth / 2, margin, { align: 'center' });
-    doc.setFont(FONT_NAME, 'normal');
-
-    doc.setFontSize(FONT_SIZE * 0.7);
-    const label = 'Vorname: ';
-    doc.text(label, margin, margin + 1 * lineHeight);
-    doc.text(this.text(), margin + doc.getTextWidth(label), margin + 1 * lineHeight);
-    doc.setFont(FONT_NAME, 'normal');
-    doc.text(`Datum:`, margin, margin + 2 * lineHeight);
-
-    doc.setFontSize(FONT_SIZE);
-    const [letters, firstname] = [this.lines().slice(0, -1), this.lines().at(-1)!];
-
-    let y = margin + lineHeight * 3.5;
-    doc.setFillColor(180, 180, 180);
-
-    const DOT_HEIGHT_MARGIN = 3;
-    const DOT_RADIUS = 0.4;
-    const DOT_HEIGHT_SPACE = DOT_HEIGHT_MARGIN + DOT_RADIUS;
-    for (const line of letters) {
-      if (y > pageHeight - margin) {
-        doc.addPage();
-        y = margin;
-      }
-      // draw the letter line
-      const letterWidth = measureText(line);
-      drawText(line, margin, y);
-      // draw the following dots
-
-      const letterDotWidth = Math.max(letterWidth, 5);
-      const letterDotMidWidth = letterDotWidth / 2;
-      for (
-        let x = margin + letterWidth / 2;
-        x <= pageWidth - margin;
-        x += letterWidth + letterDotMidWidth
-      ) {
-        doc.circle(x, y + DOT_HEIGHT_MARGIN, DOT_RADIUS, 'F');
-      }
-      y += lineHeight + DOT_HEIGHT_SPACE;
-    }
-
-    // Last line: the whole word centered, then one dot under each character.
-    if (y + lineHeight > pageHeight - margin) {
-      doc.addPage();
-      y = margin;
-    } else {
-      y += margin;
-    }
-    const CHAR_SPACE = 2;
-    const startX = (pageWidth - measureText(firstname, CHAR_SPACE)) / 2;
-    const dotsY = y + lineHeight;
-    for (const { char, x, width } of drawText(firstname, startX, y, CHAR_SPACE)) {
-      if (char.trim() !== '') {
-        doc.circle(x + width / 2, dotsY, 1, 'F');
-      }
-    }
-
-    doc.save(`schreibuebung-${this.text().trim()}.pdf`);
+  // The preview sheet is the print target: the browser's print dialog turns it into the PDF.
+  protected async print(): Promise<void> {
+    if (this.lines().length === 0) return;
+    if (this.useMaternelle()) await loadMaternelleGlyphs();
+    // The browser only prints fonts that are loaded, otherwise it falls back to a default one.
+    await document.fonts.ready;
+    window.print();
   }
 }

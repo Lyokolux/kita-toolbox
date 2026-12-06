@@ -1,3 +1,24 @@
+@font-face {
+  font-family: 'DejaVuSans';
+  font-style: normal;
+  font-weight: 400;
+  src: url('/fonts/DejaVuSans.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'DejaVuSans';
+  font-style: normal;
+  font-weight: 700;
+  src: url('/fonts/DejaVuSans-Bold.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'MaternelleGraphisme';
+  font-style: normal;
+  font-weight: 400;
+  src: url('/fonts/MaternelleGraphisme.ttf') format('truetype');
+}
+
 :host {
   display: block;
   padding: 1rem;
@@ -15,15 +36,129 @@
 
 .preview {
   margin-top: 2rem;
-}
-
-.line {
-  font-size: 1.5rem;
-  border-bottom: 1px solid #c1c0b9;
-  margin: 0;
-  padding: 0.5rem 0;
+  overflow-x: auto;
 }
 
 .preview h4 {
   margin-bottom: 0.5em;
+}
+
+.sheet {
+  box-sizing: border-box;
+  width: 210mm;
+  min-height: 297mm;
+  padding: 20mm;
+  overflow: hidden;
+  background: #fff;
+  color: #000;
+  font-family: 'DejaVuSans', sans-serif;
+  font-size: 37px;
+  line-height: 1.2;
+}
+
+.sheet-title {
+  margin: 0 0 8mm;
+  font-size: 28pt;
+  font-weight: 700;
+  text-align: center;
+}
+
+.sheet-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4mm;
+  margin: 0 0 12mm;
+  font-size: 19.6pt;
+}
+
+.letter-line {
+  margin-bottom: 3mm;
+}
+
+.letter-chars {
+  font-size: 37px;
+  line-height: 1.2;
+}
+
+.dots {
+  height: 6px;
+  margin-top: 3mm;
+  background-image: radial-gradient(circle, #b4b4b4 1.5px, transparent 1.6px);
+  background-size: 39px 100%;
+  background-repeat: repeat-x;
+}
+
+.name-line {
+  margin-top: 20mm;
+}
+
+.name-chars {
+  font-size: 37px;
+  line-height: 1.2;
+  text-align: center;
+  letter-spacing: 2mm;
+}
+
+.name-dots {
+  display: flex;
+  justify-content: center;
+  margin-top: 3mm;
+  font-size: 37px;
+}
+
+.dot {
+  flex: 0 0 auto;
+  width: 2mm;
+  height: 2mm;
+  margin-inline: 0.5ch;
+  border-radius: 50%;
+  background: #b4b4b4;
+}
+
+/* Print: only the sheet goes to paper, at its real A4 size. */
+@media print {
+  @page {
+    size: A4;
+    margin: 0;
+  }
+
+  :host {
+    display: block;
+    padding: 0;
+  }
+
+  /* The form is not part of the sheet, only the preview is printed. */
+  .container > :not(.preview) {
+    display: none !important;
+  }
+
+  .preview {
+    margin: 0;
+    overflow: visible;
+  }
+
+  .preview h4 {
+    display: none;
+  }
+
+  /* The sheet is the page: no paper styling, no margins, no extra height. */
+  .container.paper {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+    background: none;
+  }
+
+  .sheet {
+    width: 210mm;
+    height: 297mm;
+    min-height: 0;
+    margin: 0;
+    padding: 20mm;
+    box-shadow: none;
+    border: 0;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
 }

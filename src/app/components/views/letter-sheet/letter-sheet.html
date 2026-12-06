@@ -36,9 +36,48 @@
     class="paper-btn btn-primary"
     type="button"
     style="margin-top: 1rem"
-    (click)="generatePdf()"
+    (click)="print()"
     [disabled]="lines().length === 0"
   >
     PDF erzeugen
   </button>
+  @if (lines().length > 0) {
+    <div class="preview">
+      <h4>Vorschau</h4>
+      <div #preview class="sheet">
+        <h3 class="sheet-title">Schreibübung</h3>
+        <p class="sheet-meta">
+          <span>Vorname: {{ text() }}</span
+          ><span>Datum:</span>
+        </p>
+        @for (line of previewLines(); track $index) {
+          @if (line.kind === 'letter') {
+            <div class="letter-line">
+              <div class="letter-chars">
+                @for (c of line.chars; track $index) {
+                  <span [style.font-family]="c.font">{{ c.char }}</span>
+                }
+              </div>
+              <div class="dots"></div>
+            </div>
+          } @else {
+            <div class="name-line">
+              <div class="name-chars">
+                @for (c of line.chars; track $index) {
+                  <span [style.font-family]="c.font">{{ c.char }}</span>
+                }
+              </div>
+              <div class="name-dots">
+                @for (c of line.chars; track $index) {
+                  @if (c.char.trim() !== '') {
+                    <span class="dot"></span>
+                  }
+                }
+              </div>
+            </div>
+          }
+        }
+      </div>
+    </div>
+  }
 </main>
