@@ -51,9 +51,20 @@
   overflow: hidden;
   background: #fff;
   color: #000;
+  /* The browser picks the first font that has a glyph for each character. */
   font-family: 'DejaVuSans', sans-serif;
   font-size: 37px;
   line-height: 1.2;
+}
+
+/* The browser picks the first font that has a glyph for each character. */
+.maternelle {
+  font-family: 'MaternelleGraphisme', 'DejaVuSans', sans-serif;
+}
+
+/* Symbols and anything Maternelle lacks (e.g. ℓ) skip straight to DejaVuSans. */
+:not(.maternelle) {
+  font-family: 'DejaVuSans', sans-serif;
 }
 
 .sheet-title {

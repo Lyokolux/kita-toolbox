@@ -55,7 +55,7 @@
             <div class="letter-line">
               <div class="letter-chars">
                 @for (c of line.chars; track $index) {
-                  <span [style.font-family]="c.font">{{ c.char }}</span>
+                  <span [class.maternelle]="c.supported">{{ c.char }}</span>
                 }
               </div>
               <div class="dots"></div>
@@ -64,7 +64,7 @@
             <div class="name-line">
               <div class="name-chars">
                 @for (c of line.chars; track $index) {
-                  <span [style.font-family]="c.font">{{ c.char }}</span>
+                  <span [class.maternelle]="c.supported">{{ c.char }}</span>
                 }
               </div>
               <div class="name-dots">
