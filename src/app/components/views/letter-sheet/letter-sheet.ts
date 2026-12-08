@@ -3,8 +3,11 @@ import { FormsModule } from '@angular/forms';
 
 type PreviewLine = {
   kind: 'letter' | 'name';
-  chars: { char: string; supported: boolean }[];
+  chars: { char: string; fontFamily: string }[];
 };
+
+const FONT_NAME = 'DejaVuSans';
+const MATERNELLE_FONT_NAME = 'MaternelleGraphisme';
 
 @Component({
   imports: [FormsModule],
@@ -26,12 +29,17 @@ export class LetterSheet {
 
   protected readonly previewLines = computed<PreviewLine[]>(() => {
     const lines = this.lines();
+    const useMaternelle = this.useMaternelle();
     return lines.map((line, index) => ({
       kind: index === lines.length - 1 ? 'name' : 'letter',
-      chars: Array.from(line).map((char) => ({ char, supported: this.isAlphabetical(char) })),
+      chars: Array.from(line).map((char) => ({
+        char,
+        fontFamily: useMaternelle && this.isAlphabetical(char) ? MATERNELLE_FONT_NAME : FONT_NAME,
+      })),
     }));
   });
 
+  // Maternelle only for alphabetical letters (incl. umlauts/ß, excl. symbols like ℓ).
   private isAlphabetical(char: string): boolean {
     return /\p{L}/u.test(char) && !this.SYMBOLS.includes(char);
   }
